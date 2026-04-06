@@ -1,58 +1,75 @@
+import { useState, useEffect, useCallback } from 'react';
+import { createClient } from '@supabase/supabase-js';
 
-import Fuse from 'fuse.js'
-import React, { useState, useEffect } from "react";
-import mockData from './mock-data.json'
+// Initialize Supabase client using Vite environment variables
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
+export default function SearchBarMain({ onSelect }) {
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState([]);
+  const [isLoading, setIsLoading] = useState(false);
 
-function Search({ data = mockData, onSelect }) {
-  const [searchResults, setSearchResults] = useState(data);
-
-  useEffect(() => {
-    setSearchResults(data);
-  }, [data]);
-
-  const options = {
-    includeScore: true,
-    includeMatches: true,
-    threshold: 0.2,
-    keys: ["username", "name", "tag"],
-  };
-
-  const fuse = new Fuse(data, options);
-
-  const handleSearch = (event) => {
-    const { value } = event.target;
-
-    if (value.length === 0) {
-      setSearchResults(data);
+  const fetchPresets = useCallback(async (searchTerm) => {
+    if (!searchTerm.trim()) {
+      setResults([]);
       return;
     }
 
-    const results = fuse.search(value);
-    const items = results.map((result) => result.item);
-    setSearchResults(items);
-  };
+    setIsLoading(true);
+    const { data, error } = await supabase
+      .from('preset_with_username')
+      .select('id, name, description, thumbnail_url, username, likes')
+      .ilike('name', `%${searchTerm}%`)
+      .limit(20);
+
+    if (!error && data) {
+      setResults(data);
+    } else {
+      setResults([]);
+    }
+    setIsLoading(false);
+  }, []);
+
+  useEffect(() => {
+    const debounceTimeout = setTimeout(() => {
+      fetchPresets(query);
+    }, 300);
+
+    return () => clearTimeout(debounceTimeout);
+  }, [query, fetchPresets]);
 
   return (
-    <div>
+    <div className="search-bar-main">
       <input
         type="text"
-        onChange={handleSearch}
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
         placeholder="Search presets..."
+        className="search-input"
       />
-      <ul>
-        {searchResults.map((item, index) => (
-          <li
-            key={index}
-            onClick={() => onSelect && onSelect(item)}
-            style={{ cursor: onSelect ? 'pointer' : 'default' }}
-          >
-            {item.name} — {item.username}
-          </li>
-        ))}
-      </ul>
+      
+      {isLoading && <div className="search-loading">Searching...</div>}
+      
+      {!isLoading && results.length > 0 && (
+        <ul className="search-results">
+          {results.map((preset) => (
+            <li 
+              key={preset.id} 
+              className="search-result-item" 
+              onClick={() => onSelect && onSelect(preset)}
+            >
+              <strong>{preset.name}</strong>
+              <span className="author"> by {preset.username || 'Anonymous'}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      
+      {!isLoading && query.length > 0 && results.length === 0 && (
+        <div className="search-empty">No results found.</div>
+      )}
     </div>
   );
 }
-
-export default Search;
