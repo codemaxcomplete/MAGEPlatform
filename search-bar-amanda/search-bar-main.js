@@ -1,33 +1,30 @@
 
 import Fuse from 'fuse.js'
 import React, { useState } from "react";
-import data from '../mock-data.json'
+import { createClient } from '@supabase/supabase-js'
+
+const supabase = createClient(
+  import.meta.env.VITE_SUPABASE_URL,
+  import.meta.env.VITE_SUPABASE_PUBLISHABLE_DEFAULT_KEY
+);
 
 
-function Search() {
-  const [searchResults, setSearchResults] = useState(data);
-  const options = {
-    includeScore: true,
-    includeMatches: true,
-    threshold: 0.2,
-    keys: ["author", "name", "tag", "audioSource"],
-  };
+function Search({ data, onSelect }) {
+  const [presets, setPresets] = useState([]);
 
-  const fuse = new Fuse(data, options);
-
-
-const handleSearch = (event) => {        // moved INSIDE the component
-    const { value } = event.target;
-
-    if (value.length === 0) {
-      setSearchResults(data);              // was `initialData`
+  useEffect(() => {
+    if (data) {
+      setPresets(data);
       return;
     }
 
-    const results = fuse.search(value);
-    const items = results.map((result) => result.item);
-    setSearchResults(items);
-  };
+    supabase
+      .from("preset_with_username")
+      .select("*")
+      .then(({ data: rows, error }) => {
+        if (!error && rows) setPresets(rows);
+      });
+  }, [data]);
 
   return (                               
     <div>
